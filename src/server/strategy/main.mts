@@ -45,7 +45,10 @@ for(;;){
    const marks=journal.cursor<end&&journal.rows.some(r=>r.rule.cross&&!r.rule.bybit&&active(r))?
      await markHistory(journal.cursor,end):undefined;
    const now=Date.now();
-   const [live,quote]=await Promise.all([snapshot(now),bybitLive(now,read)]);
+   // Settled candles above still advance every minute. A repeated refresh
+   // between decisions with no pending or open order only displays a quote.
+   const needMinute=journal.cursor!==end||journal.rows.some(active)||frames.some(f=>end%(f.rule.tf*MIN)===0);
+   const [live,quote]=await Promise.all([snapshot(now),bybitLive(now,read,needMinute)]);
    if(!live){await sleep(1000);continue;}
    if(Date.now()>=end+MIN||Date.now()-live.now>12000)continue;
    validateMinutes([live.minute],end,end+MIN);

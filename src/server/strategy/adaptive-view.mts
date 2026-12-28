@@ -7,7 +7,7 @@ import {HOUR,stats,type Funding} from './model.mts';
 import type {Live} from './market.mts';
 import type {Study} from './forward.mts';
 
-type Snapshot=Parameters<typeof blocked>[1]&Pick<Live,'minute'|'mid'>&{mark?:number};
+type Snapshot=Parameters<typeof blocked>[1]&Pick<Live,'mid'>&{mark?:number;minute:Live['minute']|undefined};
 const fmt=(x:number,n=1)=>x.toLocaleString('en-US',{minimumFractionDigits:n,maximumFractionDigits:n});
 const sign=(x:number)=>x>0?'up':x<0?'down':'';
 const pct=(x:number,n=2)=>(x>0?'+':'')+fmt(x*100,n)+'%';
@@ -50,7 +50,7 @@ function card(r:Order,market:Snapshot,fees:Funding[],provisional:boolean,equity:
  const finished=r.action||!pending&&now>=addUntil(r)+MIN;
  return `<section class="holding">
  <div class="line"><div class="position-title">${badge(r)}<h2>${ticket(r)}</h2></div>
- ${pending?'<b class="amber">等待触发</b>':`<div class="profit ${sign(floating)}"><small>账户浮盈亏</small>${pct(floating*exposure,3)}</div>`}</div>
+ ${pending?`<b class="amber">${now<r.time+MIN?'等待生效':'等待触发'}</b>`:`<div class="profit ${sign(floating)}"><small>账户浮盈亏</small>${pct(floating*exposure,3)}</div>`}</div>
  <small class="basis"><span title="首仓目标 ${fmt(Math.abs(r.target-r.entry)/risk)}R">目标价差 ${fmt(Math.abs(r.target-avg))} 美元</span> · ${reason}${provisional?' · <b class="amber">盘中触价，待收盘复核</b>':''}</small>
  <div class="position-grid">
  ${value(pending?r.rule.kind==='node'?'挂单价':'触发价':r.ladder?'持仓均价':'开仓价',fmt(avg))}
@@ -95,7 +95,8 @@ const accountStats=(rows:Order[])=>stats(rows.map(r=>({net:r.net===null?null:r.n
 export function dashboard(rows:Order[],market:Snapshot,fees:Funding[],frames:Frame[],account:Account=initial){
  const {now,minute,mid}=market;
  const accepted=rows.find(active);
- const r=accepted?crossStep(accepted,minute,fees,false,market.mark?{low:market.mark,high:market.mark}:undefined):null;
+ if(accepted&&!minute)throw Error('Missing live order minute');
+ const r=accepted&&minute?crossStep(accepted,minute,fees,false,market.mark?{low:market.mark,high:market.mark}:undefined):null;
  const cross=frames.some(f=>f.rule.cross);
  const closed=rows.filter(t=>t.net!==null);
  const recent=closed.filter(t=>t.end>now-day);
@@ -122,7 +123,7 @@ export function dashboard(rows:Order[],market:Snapshot,fees:Funding[],frames:Fra
  <div class="net"><small>24H 本金 · ${recent.length} 笔</small>${metric(total)}</div></div>
  ${pause?`<p class="amber">${pause}，暂停新开仓</p>`:''}
  ${r?active(r)?card(r,market,fees,r!==accepted,account.equity):`<section class="empty"><h2>${labels[r.state]} · 待收盘复核</h2>${r.exit?fmt(r.exit):''}</section>`:
- `<section class="empty"><h2>当前空仓</h2><small>${wait}</small>${last?.state==='expired'?`<small class="basis">上次挂单 ${clock(last.end,true).slice(0,-3)} 已撤销</small>`:''}</section>`}
+ `<section class="empty"><h2>当前空仓</h2><small>${wait}</small>${last?.state==='expired'?`<small class="basis">上次挂单 ${clock(last.time,true).slice(0,-3)} · ${last.side===1?'做多':'做空'} ${fmt(last.entry)} · ${last.end>=expires(last)?'到期未成交':last.rule.kind==='node'?'已越过挂单价，已撤销':'已越过触发价，已撤销'}</small>`:''}</section>`}
  <div class="line realized"><span>累计已实现 <b class="${sign(account.equity-1)}">${amount(account.equity-1)} USDT</b> ${metric(account.equity-1)}</span><span>已实现余额 <b>${amount(account.equity,false)} USDT</b></span></div>
  <div class="line summary-line"><small>已实现回撤 ${fmt(100*(1-account.equity/account.peak),2)}%</small><small>下单上限 · ${phase}${brake<1?' · 回撤降仓':''}　名义仓位 ${fmt(100*limit*factor)}%　风险预算 ${fmt(100*budget*factor,2)}%</small></div>
  <section>${frames.some(f=>f.rule.swing)?'<div class="line watch"><b>波段优先</b><small>按现价最小目标约 '+fmt(minimumMove(mid))+' 美元</small></div>':''}

@@ -98,3 +98,63 @@ test('Bybit ticker rejects a stale or unrelated contract',()=>{
  assert.throws(()=>bybitQuote({...response,retCode:10006},t));
  assert.throws(()=>bybitQuote({...response,result:{category:'linear',list:[{...quote,symbol:'BTCUSD'}]}},t));
 });
+test('a slow Bybit minute or server error gets one fresh read for the same interval',async()=>{
+ for(const retCode of [0,10016,10000]){
+   const seen:string[]=[];
+   const c=await bybitHistory(t+MIN,t+2*MIN,async url=>{
+     if(url.includes('/kline?')){
+       seen.push(url);
+       if(seen.length===1)return {retCode,result:{category:'linear',symbol:'BTCUSDT',list:[]}};
+     }
+     return feed(url);
+   });
+   assert.equal(c.bars[0]![0],t+MIN);
+   assert.equal(seen.length,2);
+   assert.equal(seen[0],seen[1]);
+ }
+});
+test('idle refresh keeps a fresh quote and leaves the candle absent, active checks always read the matching minute',async()=>{
+ const quote={symbol:'BTCUSDT',markPrice:'50001',fundingRate:'0.0001',bid1Price:'50000.1',ask1Price:'50000.2'};
+ let n=0;
+ const read=async(url:string)=>{
+   if(url.includes('tickers'))return {retCode:0,time:t,result:{category:'linear',list:[quote]}};
+   n++;return feed(url);
+ };
+ const idle=await bybitLive(t,read,false);
+ assert.equal(n,0);
+ assert.equal(idle.mark,50001);
+ assert.equal(idle.minute,undefined);
+ const full=await bybitLive(t,read);
+ assert.equal(n,1);
+ assert.equal(full.minute?.[0],t);
+ await assert.rejects(bybitLive(t+MIN,read,false),/Stale Bybit ticker/);
+});
+test('persistent outages, a rate limit, wrong contract and a wrong timestamp never publish a minute',async()=>{
+ for(const [bad,expected] of [
+   [{retCode:10016},2],[{retCode:10006},1],
+   [{retCode:0,result:{category:'linear',symbol:'BTCUSD',list:[]}},1],
+   [{retCode:0,result:{category:'linear',symbol:'BTCUSDT',list:[row]}},1]
+ ] as const){
+   let count=0;
+   await assert.rejects(bybitHistory(t+MIN,t+2*MIN,async url=>{
+     if(!url.includes('/kline?'))return feed(url);
+     count++;
+     return bad;
+   }));
+   assert.equal(count,expected);
+ }
+});
+test('the pending card distinguishes the one-minute wait, price trigger and expiry without a fill',()=>{
+ const rule=bybitRules[3]!,r=arm({...plan,offset:0},rule);
+ const m:Candle=[t,50100,50200,50050,50100,10,1,4];
+ const frames=[{rule,b:[m],s:[m]}];
+ const view=(row:typeof r,now:number)=>dashboard([row],{now,coverage:15,active:3,oi:0,balance:0,rate:0,delta:0,large:0,mid:50100,minute:m},[],frames);
+ assert.match(view(r,t+5000),/等待生效/);
+ assert.match(view(r,t+MIN+5000),/等待触发/);
+ const gap=step(r,[t+MIN,49900,50000,49900,49950,1,1],[],true);
+ const timeout=step(r,[t+11*MIN,50100,50150,50100,50120,1,1],[],true);
+ assert.match(view(gap,t+2*MIN),/已越过挂单价/);
+ const html=view(timeout,t+12*MIN);
+ assert.match(html,/做多.*50,000.0.*到期未成交/);
+ assert.doesNotMatch(html,/data-fill=/);
+});

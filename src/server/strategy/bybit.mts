@@ -33,7 +33,7 @@ export function bybitFees(raw:unknown,from:number,to:number,opens:Map<number,num
 function list(raw:unknown){
  const data=raw as {retCode:number;result?:{category:string;list:unknown[];symbol?:string}};
  if(data?.retCode!==0||data.result?.category!=='linear'||!Array.isArray(data.result.list)||
-    (data.result.symbol!==undefined&&data.result.symbol!=='BTCUSDT'))throw Error('Bybit linear data unavailable');
+    (data.result.symbol!==undefined&&data.result.symbol!=='BTCUSDT'))throw Error('Bybit linear data unavailable'+(Number.isSafeInteger(data?.retCode)?' (code '+data.retCode+')':''));
  return data.result.list;
 }
 export function bybitQuote(raw:unknown,now:number){
@@ -47,9 +47,18 @@ type Read=(url:string)=>Promise<unknown>;
 const api=(name:string)=>'https://api.bybit.com/v5/market/'+name+'?category=linear&symbol=BTCUSDT';
 async function page(read:Read,from:number,end:number,mark:boolean){
  const url=api(mark?'mark-price-kline':'kline')+'&interval=1&limit=1000&start='+from+'&end='+(end-1);
- return bybitBars(list(await read(url)).reverse(),from,end,mark);
+ let raw=await read(url);
+ const code=(raw as {retCode?:unknown}|null)?.retCode;
+ // Only the live edge can be late. A throttle, a bad contract or a gap
+ // must still stop the refresh. Never substitute an earlier minute.
+ if(end-from===MIN&&(code===10000||code===10016||code===0&&!list(raw).length)){
+   await sleep(750);
+   raw=await read(url);
+ }
+ return bybitBars(list(raw).reverse(),from,end,mark);
 }
-export async function bybitLive(now:number,read:Read){
+export async function bybitLive(now:number,read:Read,needMinute=true){
+ if(!needMinute)return {...bybitQuote(await read(api('tickers')),now),minute:undefined};
  const from=Math.floor(now/MIN)*MIN;
  const [ticker,bars]=await Promise.all([read(api('tickers')),page(read,from,from+MIN,false)]);
  const quote=bybitQuote(ticker,now),minute=bars[0]!;
