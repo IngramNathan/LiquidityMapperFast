@@ -6,6 +6,7 @@ import {MIN} from './fast.mts';
 import {HOUR,stats,type Funding} from './model.mts';
 import type {Live} from './market.mts';
 import type {Study} from './forward.mts';
+import type {Candle} from '../../shared/series.ts';
 
 type Snapshot=Parameters<typeof blocked>[1]&Pick<Live,'mid'>&{mark?:number;minute:Live['minute']|undefined};
 const fmt=(x:number,n=1)=>x.toLocaleString('en-US',{minimumFractionDigits:n,maximumFractionDigits:n});
@@ -92,11 +93,34 @@ function ledger(rows:Order[]){
 }
 const article=(now:number,fill?:Order)=>`<article class="portfolio" data-at="${now}" data-until="${now+18000}"${fill?` data-fill="${fill.filled}" data-summary="${clock(fill.filled,true).slice(0,-3)} · ${fill.side>0?'多':'空'} · 首仓 ${fmt(fill.entry)} · ${labels[fill.state]}"`:''}>`;
 const accountStats=(rows:Order[])=>stats(rows.map(r=>({net:r.net===null?null:r.net*r.sizing.exposure})));
-export function dashboard(rows:Order[],market:Snapshot,fees:Funding[],frames:Frame[],account:Account=initial){
+type Prices={bybit:Candle[];binance:Candle[]};
+function missedOrders(rows:Order[],now:number,prices:Prices){
+ const missed=rows.filter(r=>r.state==='expired'&&r.end>now-day);
+ if(!missed.length)return '';
+ return `<details id="missed"><summary>近 24 小时未成交 · ${missed.length} 笔</summary>
+ <div class="scroll"><table><thead><tr><th>信号</th><th>生效</th><th>撤销</th><th>市场</th><th>方向</th><th>计划价</th><th>未成交原因</th></tr></thead><tbody>${missed.reverse().map(r=>{
+   const bars=r.rule.bybit?prices.bybit:prices.binance;
+   const start=r.time+MIN,first=bars[0]![0],end=(r.end-first)/MIN;
+   const limit=r.rule.kind==='node';
+   let why:string;
+   if(r.end<expires(r)){
+     why='开盘 '+fmt(bars[end]![1])+'，已越过'+(limit?'挂单价':'触发价');
+   }else{
+     // The observation minute and the opening print at expiry are ineligible.
+     const high=(r.side===1)!==limit;
+     const values=bars.slice((start-first)/MIN,end).map(b=>b[high?2:3]);
+     const best=high?Math.max(...values):Math.min(...values);
+     const gap=(r.entry-best)*(high?1:-1);
+     why=(high?'最高 ':'最低 ')+fmt(best)+(gap>0?'，还差 '+fmt(gap):'，未穿过挂单价 0.01%');
+   }
+   return `<tr><td>${clock(r.time,true).slice(0,-3)}</td><td>${clock(start).slice(0,-3)}</td><td>${clock(r.end).slice(0,-3)}</td><td>${r.rule.bybit?'Bybit':'币安'}</td><td>${badge(r)}</td><td>${fmt(r.entry)}</td><td>${why}</td></tr>`;
+ }).join('')}</tbody></table></div></details>`;
+}
+export function dashboard(rows:Order[],market:Snapshot,fees:Funding[],frames:Frame[],account:Account=initial,prices?:Prices){
  const {now,minute,mid}=market;
  const accepted=rows.find(active);
- if(accepted&&!minute)throw Error('Missing live order minute');
- const r=accepted&&minute?crossStep(accepted,minute,fees,false,market.mark?{low:market.mark,high:market.mark}:undefined):null;
+ if(accepted&&!minute&&now>=accepted.time+MIN)throw Error('Missing live order minute');
+ const r=accepted&&minute?crossStep(accepted,minute,fees,false,market.mark?{low:market.mark,high:market.mark}:undefined):accepted;
  const cross=frames.some(f=>f.rule.cross);
  const closed=rows.filter(t=>t.net!==null);
  const recent=closed.filter(t=>t.end>now-day);
@@ -117,13 +141,16 @@ export function dashboard(rows:Order[],market:Snapshot,fees:Funding[],frames:Fra
  const next=Math.min(...frames.map(f=>f.b.at(-1)![0]+2*f.rule.tf*MIN));
  const wait=pause?'暂停新开仓':unlock>now?'冷却至 '+clock(unlock):'下次检查 '+clock(next)+' · 无有效挂单';
  const fill=accepted?.filled?accepted:closed.at(-1);
+ const since=closed.at(-1)?.end;
+ const flatMinutes=since?Math.floor((now-since)/MIN):0;
  return `${article(now,fill)}
  <div class="line instrument"><div class="position-title"><strong class="coin">₿</strong><b>BTC / USDT</b><span class="tag">${bybit&&(!accepted||accepted.rule.bybit)?'Bybit ':''}永续</span><strong>${fmt(mid)}</strong></div><small>${cross?'新单 · 全仓 '+(highRisk?growth.leverage:crossLeverage)+'×　':''}北京时间 ${clock(now)} · ${highRisk?'<b class="amber">高风险模拟</b>':'模拟盘'}</small></div>
  <div class="line headline"><div class="position-title"><h1>当前持仓 <strong>${r?.state==='open'?1:0}</strong></h1></div>
  <div class="net"><small>24H 本金 · ${recent.length} 笔</small>${metric(total)}</div></div>
  ${pause?`<p class="amber">${pause}，暂停新开仓</p>`:''}
  ${r?active(r)?card(r,market,fees,r!==accepted,account.equity):`<section class="empty"><h2>${labels[r.state]} · 待收盘复核</h2>${r.exit?fmt(r.exit):''}</section>`:
- `<section class="empty"><h2>当前空仓</h2><small>${wait}</small>${last?.state==='expired'?`<small class="basis">上次挂单 ${clock(last.time,true).slice(0,-3)} · ${last.side===1?'做多':'做空'} ${fmt(last.entry)} · ${last.end>=expires(last)?'到期未成交':last.rule.kind==='node'?'已越过挂单价，已撤销':'已越过触发价，已撤销'}</small>`:''}</section>`}
+ `<section class="empty"><h2>当前空仓${flatMinutes?' · '+Math.floor(flatMinutes/60)+' 小时 '+flatMinutes%60+' 分':''}</h2><small>${wait}</small>${last?.state==='expired'?`<small class="basis">上次挂单 ${clock(last.time,true).slice(0,-3)} · ${last.side===1?'做多':'做空'} ${fmt(last.entry)} · ${last.end>=expires(last)?'到期未成交':last.rule.kind==='node'?'已越过挂单价，已撤销':'已越过触发价，已撤销'}</small>`:''}</section>`}
+ ${prices?missedOrders(rows,now,prices):''}
  <div class="line realized"><span>累计已实现 <b class="${sign(account.equity-1)}">${amount(account.equity-1)} USDT</b> ${metric(account.equity-1)}</span><span>已实现余额 <b>${amount(account.equity,false)} USDT</b></span></div>
  <div class="line summary-line"><small>已实现回撤 ${fmt(100*(1-account.equity/account.peak),2)}%</small><small>下单上限 · ${phase}${brake<1?' · 回撤降仓':''}　名义仓位 ${fmt(100*limit*factor)}%　风险预算 ${fmt(100*budget*factor,2)}%</small></div>
  <section>${frames.some(f=>f.rule.swing)?'<div class="line watch"><b>波段优先</b><small>按现价最小目标约 '+fmt(minimumMove(mid))+' 美元</small></div>':''}

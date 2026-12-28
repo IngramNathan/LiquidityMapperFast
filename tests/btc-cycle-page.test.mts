@@ -8,10 +8,10 @@ test('Bybit extended exits use their own ledgers and include adverse execution c
  assert.equal(extensionHistory.length,91);
  for(const row of extensionHistory)for(const series of row)assert.ok(series.length===13&&series.every(Number.isFinite));
  assert.deepEqual(extensionHistory[45]!.map(row=>row.slice(0,5)),[
-   [982,589,197.57,34.83,42705422],[778,472,305.35,34.75,36222810],[245,153,551.64,33.28,3034038]
+   [1017,614,229.66,36.35,64620337],[797,489,365.93,36.33,55315649],[254,164,713.29,30.71,3923116]
  ]);
  const page=readFileSync('src/strategy/index.html','utf8');
- for(const label of ['305.35%','135.73%','193.01%','265.47%','445','34.75%','70%','7.5%'])assert.ok(page.includes(label),label);
+ for(const label of ['365.93%','162.65%','261.65%','343.94%','262','36.33%','70%','7.5%','已挂出的限价单'])assert.ok(page.includes(label),label);
 });
 test('Bybit history shows the selected venue, risk and trading cadence separately from Binance',()=>{
  assert.equal(bybitHistory.length,91);

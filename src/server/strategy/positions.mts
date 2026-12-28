@@ -24,12 +24,13 @@ const levels:Rule[]=(['prior','middle','edge'] as const).map(level=>({
 export const growthRules:Rule[]=[...swingRules,rangeRule,...levels].map(rule=>({...rule,growth:true}));
 export const bybitRules:Rule[]=growthRules.map(rule=>({...rule,bybit:true}));
 export const extensionRules:Rule[]=bybitRules.map(rule=>({...rule,extension:true}));
+export const restingRules:Rule[]=extensionRules.map(rule=>rule.kind==='node'?{...rule,restingLimit:true}:rule);
 export interface Frame {rule:Rule; b:Candle[]; s:Candle[];requireLarge?:true}
 type Market=Pick<Live,'coverage'|'active'|'oi'|'balance'|'rate'|'delta'|'large'|'now'>&{marks?:Map<number,Range>};
 export interface Journal {cursor:number;rows:Order[];account?:Account}
 export class JournalError extends Error {}
 export const day=1440*MIN;
-export function restore(value:unknown,allowed:readonly Rule[]=[...candidates,...stagedRules,...crossRules,...swingRules,rangeRule,...growthRules,...bybitRules,...extensionRules]):Journal{
+export function restore(value:unknown,allowed:readonly Rule[]=[...candidates,...stagedRules,...crossRules,...swingRules,rangeRule,...growthRules,...bybitRules,...extensionRules,...restingRules]):Journal{
  const data=value as Journal;
  if(!data||!Number.isSafeInteger(data.cursor)||data.cursor<0||data.cursor%MIN!==0||!Array.isArray(data.rows))
    throw new JournalError('Invalid journal cursor');

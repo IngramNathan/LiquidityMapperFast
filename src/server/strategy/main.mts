@@ -8,7 +8,7 @@ import { history, snapshot, markHistory } from './market.mts';
 import { HOUR } from './model.mts';
 import { MIN,group,validateMinutes } from './fast.mts';
 import { save, minutes, type Series } from './intraday.mts';
-import { extensionRules, restore, update, JournalError, type Frame } from './positions.mts';
+import { restingRules, restore, update, JournalError, type Frame } from './positions.mts';
 import { bybitHistory, bybitLive } from './bybit.mts';
 import { webGetWithin } from '../../shared/history.ts';
 import { active, simulateBook, type Order } from './adaptive.mts';
@@ -37,7 +37,7 @@ for(;;){
    venue=await bybitHistory(d.bars[0]![0],end,read,venue);
    if(data!==d){
      const fast={b:group(d.bars,5),s:group(d.cash,5)};
-     frames=extensionRules.map(rule=>rule.tf===5?{rule,...fast}:{rule,b:group(d.bars,rule.tf),s:group(d.cash,rule.tf)});
+     frames=restingRules.map(rule=>rule.tf===5?{rule,...fast}:{rule,b:group(d.bars,rule.tf),s:group(d.cash,rule.tf)});
      replay=simulateBook(frames,venue.bars,venue.fees);
      data=d;
    }
@@ -45,9 +45,9 @@ for(;;){
    const marks=journal.cursor<end&&journal.rows.some(r=>r.rule.cross&&!r.rule.bybit&&active(r))?
      await markHistory(journal.cursor,end):undefined;
    const now=Date.now();
-   // Settled candles above still advance every minute. A repeated refresh
-   // between decisions with no pending or open order only displays a quote.
-   const needMinute=journal.cursor!==end||journal.rows.some(active)||frames.some(f=>end%(f.rule.tf*MIN)===0);
+   // All decisions use settled candles above. A newly accepted order cannot
+   // execute until the next minute, so only an existing order needs live OHLC.
+   const needMinute=journal.rows.some(r=>active(r)&&end>=r.time+MIN);
    const [live,quote]=await Promise.all([snapshot(now),bybitLive(now,read,needMinute)]);
    if(!live){await sleep(1000);continue;}
    if(Date.now()>=end+MIN||Date.now()-live.now>12000)continue;
@@ -64,7 +64,8 @@ for(;;){
      journal=next;
    }
    const draining=legacy&&journal.rows.some(active);
-   await save(out,dashboard(journal.rows,draining?market:execution,draining?cache.fees:venue.fees,frames,journal.account));
+   await save(out,dashboard(journal.rows,draining?market:execution,draining?cache.fees:venue.fees,frames,journal.account,
+     {bybit:venue.bars,binance:d.bars}));
    // Never reset a failed experimental account or suspend the primary
    // position because an auxiliary journal cannot be read or written.
    try{

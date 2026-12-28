@@ -15,6 +15,7 @@ export interface Rule {
  growth?:true;
  bybit?:true;
  extension?:true;
+ restingLimit?:true;
  level?:'prior'|'middle'|'edge';
  tf:number; kind:'break'|'sweep'|'fade'|'node'; volume:number;
  flow:'split'|'aligned'|'none'|'strong'|'veto'; reward:number; exit:'react'|'protect'|'fixed'|'structure';
@@ -251,7 +252,10 @@ export function step(r:Order,b:Candle,fees:Funding[],closed:boolean):Order{
  if(!active(r)||t<r.time+MIN||t<r.filled)return r;
  if(r.state==='pending'){
    const limit=r.rule.kind==='node';
-   if(t>=expires(r)||(o-entry)*side*(limit?-1:1)>=0)return {...r,state:'expired',end:t};
+   // Post-only can reject the initial placement. A limit already on the
+   // book keeps its original price and still needs a full 1 bp trade-through.
+   const restingLimit=limit&&r.rule.restingLimit&&t>r.time+MIN;
+   if(t>=expires(r)||!restingLimit&&(o-entry)*side*(limit?-1:1)>=0)return {...r,state:'expired',end:t};
    if(limit?(side>0?l-entry:entry-h)>-.0001*entry:side>0?h<entry:l>entry)return r;
    r={...r,state:'open',filled:t};
  }
