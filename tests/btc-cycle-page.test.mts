@@ -4,14 +4,16 @@ import {readFileSync} from 'node:fs';
 import {cycleHistory} from '../src/strategy/cycle-history.ts';
 import {bybitHistory} from '../src/strategy/bybit-history.ts';
 import {extensionHistory} from '../src/strategy/extension-history.ts';
-test('Bybit extended exits use their own ledgers and include adverse execution comparisons',()=>{
+test('the shared Bybit balance includes small waves, idle hours and adverse execution comparisons',()=>{
  assert.equal(extensionHistory.length,91);
- for(const row of extensionHistory)for(const series of row)assert.ok(series.length===13&&series.every(Number.isFinite));
+ for(const row of extensionHistory)for(const series of row)assert.ok(series.length===14&&series.every(Number.isFinite));
  assert.deepEqual(extensionHistory[45]!.map(row=>row.slice(0,5)),[
-   [1017,614,229.66,36.35,64620337],[797,489,365.93,36.33,55315649],[254,164,713.29,30.71,3923116]
+   [1935,1186,258.47,35.34,90590747],[1493,915,407.88,35.31,71824650],[476,299,787.41,32.92,4330772]
  ]);
+ assert.deepEqual(extensionHistory[45]!.map(row=>row[13]),[10.4,10,10.58]);
  const page=readFileSync('src/strategy/index.html','utf8');
- for(const label of ['365.93%','162.65%','261.65%','343.94%','262','36.33%','70%','7.5%','已挂出的限价单'])assert.ok(page.includes(label),label);
+ for(const label of ['407.88%','113.20%','227.37%','288.03%','268','35.31%','70%','7.5%','已挂出的限价单','49,300','共用本金','平均空仓'])assert.ok(page.includes(label),label);
+ assert.doesNotMatch(page,/同时只保留一个挂单或仓位/);
 });
 test('Bybit history shows the selected venue, risk and trading cadence separately from Binance',()=>{
  assert.equal(bybitHistory.length,91);

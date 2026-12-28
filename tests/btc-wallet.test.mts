@@ -1,0 +1,113 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {MIN} from '../src/server/strategy/fast.mts';
+import {initial} from '../src/server/strategy/risk.mts';
+import {active,step,arm} from '../src/server/strategy/adaptive.mts';
+import {reserve,settleMinute,accountReturn,smallPlan,updatePortfolio} from '../src/server/strategy/portfolio.mts';
+import {restingRules,restore,microRules} from '../src/server/strategy/positions.mts';
+import {dashboard} from '../src/server/strategy/adaptive-view.mts';
+import type {Candle} from '../src/shared/series.ts';
+const t=Date.UTC(2026,11,24);
+const p={time:t,offset:0,side:1,entry:50000,stop:49500,target:51000};
+const q={time:t+5*MIN,offset:0,side:1,entry:50000,stop:49000,target:52000};
+const short=microRules[0]!,swing=restingRules[1]!;
+const first=()=>reserve(p,short,1,initial,[])!;
+const candle=(time:number,lo=49980,hi=50100):Candle=>[time,50050,hi,lo,50000,1,1,1];
+const close=(a:number,b:number)=>assert.ok(Math.abs(a-b)<1e-10,a+' vs '+b);
+function signal(){
+ const b:Candle[]=Array.from({length:300},(_,i)=>[t+(i-300)*5*MIN,50000,50050,49950,50000,10,5,5]);
+ const s=structuredClone(b);
+ for(let j=297;j<300;j++){
+   b[j]=[b[j]![0],50000,50110,49990,50100,10,5,4];
+   s[j]![7]=7;
+ }
+ return {b,s};
+}
+test('a smaller wave uses only the last complete interval and requires spot support with opposing perpetual flow',()=>{
+ const {b,s}=signal();
+ const rule=microRules[0]!;
+ const plan=smallPlan(rule,b,s,b.length)!;
+ assert.deepEqual(plan,{time:t,side:1,entry:50075,stop:49775,target:50375});
+ assert.equal(smallPlan(rule,b,s,b.length-1),null);
+ assert.equal(smallPlan(rule,b,b,b.length),null);
+ b.push(candle(t,39000,60000));
+ assert.deepEqual(smallPlan(rule,b,s,300),plan);
+});
+test('the short wave has its own slot, never replays missed signals and survives a retry and restart',()=>{
+ const {b,s}=signal();
+ const rule=microRules[0]!;
+ const original=reserve({...q,stop:49500,time:t-60*MIN},swing,0,initial,[])!;
+ const frames=[{rule,b,s}];
+ const bar:Candle=[t-MIN,50100,50200,50000,50100,1,1];
+ const market={now:t+5000,coverage:15,active:4,oi:0,delta:0,large:0,balance:0,rate:0};
+ const j={cursor:t,rows:[original],account:initial};
+ const next=updatePortfolio(j,[bar],frames,[],market);
+ assert.equal(next.rows.length,2);
+ assert.equal(next.rows[0],original);
+ assert.equal(next.rows[1]!.wallet!.slot,1);
+ const view=dashboard(next.rows,{...market,mid:50100,minute:[t,50100,50200,50090,50100,1,1]},[],frames);
+ assert.match(view,/15 分钟 · 小波段/);
+ assert.match(view,/原策略.*小波段/);
+ assert.equal(updatePortfolio(next,[bar],frames,[],market),next);
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(next))),next);
+ assert.equal(updatePortfolio(j,[bar],frames,[],{...market,now:t+56000}).rows.length,1);
+ assert.equal(updatePortfolio(j,[bar],frames,[],{...market,coverage:0}).rows.length,1);
+ assert.equal(updatePortfolio({...j,rows:[]},[bar,candle(t)],frames,[],{...market,now:t+MIN+1000}).rows.length,0);
+});
+test('a pending order reserves all its additions and both stop budgets share one balance',()=>{
+ const a=first();
+ assert.equal(a.ladder!.max,.75);
+ assert.equal(reserve(q,short,1,initial,[a]),null);
+ const b=reserve(q,swing,0,initial,[a])!;
+ close(b.ladder!.max,2.25);
+ assert.equal(reserve(p,short,1,initial,[b,a]),null);
+ const wide=reserve({...q,stop:47000},swing,0,initial,[a])!;
+ close(wide.ladder!.max*.0619+.75*.0119,.075);
+ const fullRisk=reserve({...q,stop:47000},swing,0,initial,[])!;
+ assert.equal(reserve(p,short,1,initial,[fullRisk]),null);
+ const market={now:q.time+5000,mid:50000,minute:undefined,coverage:15,active:4,oi:0,delta:0,large:0,balance:0,rate:0};
+ assert.match(dashboard([fullRisk],market,[],[{rule:short,...signal()}]),/小波段 · 等待额度/);
+ const j={rows:[a,b],account:initial,cursor:q.time};
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(j))),j);
+ assert.throws(()=>restore({...j,rows:[a,a]}));
+ assert.throws(()=>restore({...j,rows:[{...b,wallet:{...b.wallet,slot:1}}]}),/wallet/);
+ assert.throws(()=>restore({...j,rows:[a,arm(q,swing)]}));
+ assert.throws(()=>restore({...j,rows:[a,{...b,wallet:{...b.wallet,basis:-1}}]}));
+ assert.throws(()=>restore({...j,rows:[a,{...b,ladder:{...b.ladder,max:3}}]}));
+ assert.equal(reserve(p,short,1,initial,[reserve(q,swing,0,initial,[])!]),null);
+});
+test('a second trade can close first, leaving the first quantity and cash basis unchanged',()=>{
+ const a=step(reserve({...p,target:52000},short,1,initial,[])!,candle(t+MIN),[],true);
+ const b=reserve({...q,target:51000},swing,0,initial,[a])!;
+ const one=settleMinute([a,b],candle(q.time+MIN),[],initial,{high:50100,low:49980});
+ assert.equal(one.rows.filter(active).length,2);
+ const two=settleMinute(one.rows,candle(q.time+2*MIN,49980,51010),[],one.account,{high:51010,low:49980});
+ assert.equal(two.rows[1]!.state,'target');
+ const mid=1+two.rows[1]!.net!*two.rows[1]!.sizing.exposure;
+ close(two.account.equity,mid);
+ assert.equal(two.rows[0]!.ladder!.max,a.ladder!.max);
+ const end=settleMinute([two.rows[0]!],candle(q.time+3*MIN,49000),[],two.account,{low:49000,high:50100});
+ const loss=end.rows[0]!.net!*end.rows[0]!.sizing.exposure;
+ close(end.account.equity,mid+loss);
+ close(mid*(1+accountReturn(end.rows[0]!)!),mid+loss);
+});
+test('both trades require mark coverage, and shared risk can close both positions',()=>{
+ const a=step(first(),candle(t+MIN),[],true);
+ const b=reserve(q,swing,0,initial,[a])!;
+ assert.throws(()=>settleMinute([a,b],candle(q.time+MIN),[],initial,undefined),/mark/);
+ const stressed=settleMinute([a,b],candle(q.time+MIN),[],initial,{low:21000,high:50100});
+ assert.ok(stressed.rows.every(r=>r.state==='margin'));
+ assert.equal(stressed.account.equity,0);
+ assert.doesNotThrow(()=>restore({...stressed,cursor:q.time+2*MIN}));
+});
+test('two confirmed simulated trades render together and the newest fill sends the notification',()=>{
+ const a=step(first(),candle(t+MIN),[],true);
+ const b=step(reserve(q,swing,0,initial,[a])!,candle(q.time+MIN),[],true);
+ const now=q.time+2*MIN;
+ const m={now,mid:50000,minute:candle(now),mark:50000,coverage:15,active:3,oi:0,balance:0,rate:0,delta:0,large:0};
+ const html=dashboard([b,a],m,[],[{rule:short,b:[m.minute],s:[m.minute]}]);
+ assert.match(html,/当前持仓 <strong>2/);
+ assert.equal(html.match(/class="holding"/g)?.length,2);
+ assert.ok(html.includes('data-fill="'+b.filled+'"'));
+ assert.match(html,/共用本金/);
+});

@@ -8,10 +8,11 @@ import { history, snapshot, markHistory } from './market.mts';
 import { HOUR } from './model.mts';
 import { MIN,group,validateMinutes } from './fast.mts';
 import { save, minutes, type Series } from './intraday.mts';
-import { restingRules, restore, update, JournalError, type Frame } from './positions.mts';
+import { pairedRules, restore, update, JournalError, type Frame } from './positions.mts';
+import { replayPortfolio, updatePortfolio } from './portfolio.mts';
 import { bybitHistory, bybitLive } from './bybit.mts';
 import { webGetWithin } from '../../shared/history.ts';
-import { active, simulateBook, type Order } from './adaptive.mts';
+import { active, type Order } from './adaptive.mts';
 import { dashboard,research } from './adaptive-view.mts';
 import { newStudy,observe,readStudy,type Study } from './forward.mts';
 
@@ -37,8 +38,8 @@ for(;;){
    venue=await bybitHistory(d.bars[0]![0],end,read,venue);
    if(data!==d){
      const fast={b:group(d.bars,5),s:group(d.cash,5)};
-     frames=restingRules.map(rule=>rule.tf===5?{rule,...fast}:{rule,b:group(d.bars,rule.tf),s:group(d.cash,rule.tf)});
-     replay=simulateBook(frames,venue.bars,venue.fees);
+     frames=pairedRules.map(rule=>rule.tf===5?{rule,...fast}:{rule,b:group(d.bars,rule.tf),s:group(d.cash,rule.tf)});
+     replay=replayPortfolio(frames,venue.bars,venue.fees,venue.marks);
      data=d;
    }
    if(Date.now()>=end+MIN)continue;
@@ -58,7 +59,8 @@ for(;;){
    const legacy=journal.rows.some(r=>active(r)&&!r.rule.bybit);
    const execution={...market,...quote,marks:venue.marks};
    const next=legacy?update(journal,d.bars,frames,cache.fees,market,false):
-     update(journal,venue.bars,frames,venue.fees,execution);
+     journal.rows.some(r=>active(r)&&!r.wallet)?update(journal,venue.bars,frames,venue.fees,execution,false):
+     updatePortfolio(journal,venue.bars,frames,venue.fees,execution);
    if(next!==journal){
      await save(path,JSON.stringify(next));
      journal=next;

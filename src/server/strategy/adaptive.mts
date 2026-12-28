@@ -16,6 +16,7 @@ export interface Rule {
  bybit?:true;
  extension?:true;
  restingLimit?:true;
+ micro?:15|30|60;
  level?:'prior'|'middle'|'edge';
  tf:number; kind:'break'|'sweep'|'fade'|'node'; volume:number;
  flow:'split'|'aligned'|'none'|'strong'|'veto'; reward:number; exit:'react'|'protect'|'fixed'|'structure';
@@ -28,6 +29,9 @@ interface Signal extends Plan {
  hour?:{regime:Regime;pattern:'node'|'reclaim'};
 }
 export interface Order extends Signal {
+ // Both values are fractions of the account's initial capital. The opening
+ // balance fixes lot sizes even if another trade settles before this one.
+ wallet?:{slot:0|1;basis:number;before?:number};
  observed?:{at:number;large:number};
  ladder?:{max:number;added:number[];makers?:number[]};
  sizing:Sizing; rule:Rule; state:'pending'|'open'|'expired'|'target'|'stop'|'margin'|Action;

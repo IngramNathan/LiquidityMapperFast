@@ -25,22 +25,33 @@ export const growthRules:Rule[]=[...swingRules,rangeRule,...levels].map(rule=>({
 export const bybitRules:Rule[]=growthRules.map(rule=>({...rule,bybit:true}));
 export const extensionRules:Rule[]=bybitRules.map(rule=>({...rule,extension:true}));
 export const restingRules:Rule[]=extensionRules.map(rule=>rule.kind==='node'?{...rule,restingLimit:true}:rule);
+// The new plans read longer bars but keep the five-minute execution and exit clock.
+const intraday:Rule={tf:5,kind:'node',volume:0,flow:'split',exit:'structure',reward:1,staged:true,cross:true,
+ range:true,growth:true,bybit:true,extension:true,restingLimit:true};
+export const microRules:Rule[]=[...([15,30,60] as const).map(micro=>({...intraday,micro})),
+ {...intraday,micro:30,flow:'veto',reward:1/3}];
+export const pairedRules=[...restingRules,...microRules];
 export interface Frame {rule:Rule; b:Candle[]; s:Candle[];requireLarge?:true}
 type Market=Pick<Live,'coverage'|'active'|'oi'|'balance'|'rate'|'delta'|'large'|'now'>&{marks?:Map<number,Range>};
 export interface Journal {cursor:number;rows:Order[];account?:Account}
 export class JournalError extends Error {}
 export const day=1440*MIN;
-export function restore(value:unknown,allowed:readonly Rule[]=[...candidates,...stagedRules,...crossRules,...swingRules,rangeRule,...growthRules,...bybitRules,...extensionRules,...restingRules]):Journal{
+export function restore(value:unknown,allowed:readonly Rule[]=[...candidates,...stagedRules,...crossRules,...swingRules,rangeRule,...growthRules,...bybitRules,...extensionRules,...pairedRules]):Journal{
  const data=value as Journal;
  if(!data||!Number.isSafeInteger(data.cursor)||data.cursor<0||data.cursor%MIN!==0||!Array.isArray(data.rows))
    throw new JournalError('Invalid journal cursor');
  const account=data.account??initial;
  if((account.history!==undefined&&(!Array.isArray(account.history)||account.history.length>40||!account.history.every(Number.isFinite)))||
    (data.rows.length&&!data.account)||!Number.isFinite(account.equity)||!Number.isFinite(account.peak)||
-   account.equity<0||account.equity===0&&data.rows.at(-1)?.state!=='margin'||
+   account.equity<0||account.equity===0&&!data.rows.some(r=>r?.state==='margin')||
    account.peak<Math.max(1,account.equity))throw new JournalError('Invalid account');
  for(const r of data.rows){
    const allocation=r?.sizing;
+   const wallet=r?.wallet;
+   if(r?.rule?.micro&&!wallet||wallet!==undefined&&(!wallet||wallet.slot!==(r.rule?.micro?1:0)||!r.rule?.extension||
+      !Number.isFinite(wallet.basis)||wallet.basis<=0||wallet.basis>account.peak||
+      (r.net===null?wallet.before!==undefined:!Number.isFinite(wallet.before)||wallet.before!<=0)))
+     throw new JournalError('Invalid paper wallet');
    const staged=r?.rule?.staged;
    const limit=r?.rule?.growth?growth:{cap:staged?stagedCap:cap,leverage:staged?5:2,risk:policy.risk};
    if(!allocation||!Object.values(allocation).every(Number.isFinite)||
@@ -56,7 +67,7 @@ export function restore(value:unknown,allowed:readonly Rule[]=[...candidates,...
      (r.rule.bybit?!Number.isFinite(r.offset):r.offset!==undefined)||
      r.rule.swing&&!meetsDistance(r.entry-(r.offset??0),r.target-(r.offset??0))||
      ![1,-1].includes(r.side)||!['pending','open','stop','target','expired','protect','reverse','margin'].includes(r.state)||
-     r.state==='margin'&&(!r.rule.cross||r.net===null||r.net>=0||r.net*allocation.exposure< -1-1e-12)||
+     r.state==='margin'&&(!r.rule.cross||r.net===null||!wallet&&(r.net>=0||r.net*allocation.exposure< -1-1e-12))||
      ![null,'protect','reverse'].includes(r.action)||
      ![r.time,r.filled,r.end,r.execute].every(v=>Number.isSafeInteger(v)&&v>=0&&v%MIN===0)||
      ![r.entry,r.target,r.stop,r.peak].every(v=>Number.isFinite(v)&&v>0)||
@@ -69,7 +80,15 @@ export function restore(value:unknown,allowed:readonly Rule[]=[...candidates,...
    if(staged)validateLadder(r,data.cursor);
    else if(r.ladder!==undefined)throw new JournalError('Unexpected ladder');
  }
- if(data.rows.filter(active).length>1)throw new JournalError('Overlapping trades');
+ const live=data.rows.filter(active);
+ if(live.length>1){
+   if(live.some(r=>!r.wallet)||new Set(live.map(r=>r.wallet!.slot)).size!==live.length)
+     throw new JournalError('Overlapping trades');
+   const basis=live.reduce((a,b)=>a.time>b.time?a:b).wallet!.basis;
+   const gross=live.reduce((n,r)=>n+r.ladder!.max*r.wallet!.basis,0);
+   const risk=live.reduce((n,r)=>n+r.ladder!.max*r.wallet!.basis*(Math.abs(r.stop/r.entry-1)+.0019),0);
+   if(gross>growth.cap*basis+1e-10||risk>.075*basis+1e-10)throw new JournalError('Overallocated paper wallet');
+ }
  return data;
 }
 function validateLadder(r:Order,cursor:number){
@@ -85,7 +104,8 @@ function validateLadder(r:Order,cursor:number){
  if(r.rule.growth){
    const throttle=r.sizing.throttle;
    const initialPlan=arm(r,r.rule);
-   if(![1,.5,.25].includes(throttle)||Math.abs(l.max-initialPlan.ladder!.max*throttle)>1e-10)
+   const diff=l.max-initialPlan.ladder!.max*throttle;
+   if(![1,.5,.25].includes(throttle)||(r.wallet?diff>1e-10||l.max<.05:Math.abs(diff)>1e-10))
      throw new JournalError('Inconsistent growth allocation');
  }
  for(const name of Object.keys(expected) as (keyof typeof expected)[])

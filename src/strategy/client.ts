@@ -92,18 +92,18 @@ function showYear(){
     periods[i].setAttribute('aria-pressed',String(key===selectedPeriod));
   });
   const selected=cycles[selectedPeriod];
-  const [n,,apy,dd,,net,hours,overnight,medium,large,extra,,flowCents]=selected;
+  const [n,,apy,dd,,net,hours,overnight,medium,large,extra,,flowCents,flat]=selected;
   const days=[1461,1096,365][selectedPeriod];
   document.querySelector('#cycleAnnual')!.textContent=fmt(apy);
   document.querySelector('#cycleRate')!.textContent=rate(selected);
   document.querySelector('#cycleDraw')!.textContent=fmt(dd);
-  document.querySelector('#flowResult')!.textContent='其中现货和永续买卖方向相反的交易有 '+extra+' 笔，合计'+(flowCents<0?'亏损 ':'盈利 ')+cashFormat.format(Math.abs(flowCents)/100)+' USDT，已计入总收益。';
+  document.querySelector('#flowResult')!.textContent='其中小波段有 '+extra+' 笔，合计'+(flowCents<0?'亏损 ':'盈利 ')+cashFormat.format(Math.abs(flowCents)/100)+' USDT，已计入总收益。';
   document.querySelector('#cycleMonthly')!.textContent=(n/[48,36,12][selectedPeriod]).toFixed(1)+' 笔';
   document.querySelector('#goalStatus')!.textContent=apy<300?'该段低于目标':apy>500?'该段高于目标区间':'仅该段回测落在目标区间';
   document.querySelector('#cycleProfit')!.textContent=money(selected);
   document.querySelector('#cycleCount')!.textContent=String(n);
-  document.querySelector('#cycleGap')!.textContent=(days/n).toFixed(1)+' 天';
-  document.querySelector('#cycleDetail')!.textContent='累计收益 '+fmt(net)+'。持仓中位数 '+hours+' 小时，'+overnight+' 单持有至少一天。整单抓到 1,000 美元以上价差的有 '+medium+' 单，其中 '+large+' 单达到 2,000 美元。';
+  document.querySelector('#cycleGap')!.textContent=flat.toFixed(2)+' 小时';
+  document.querySelector('#cycleDetail')!.textContent='累计收益 '+fmt(net)+'。平均每 '+(days*24/n).toFixed(1)+' 小时平一笔，持仓中位数 '+hours+' 小时，'+overnight+' 单持有至少一天。整单抓到 1,000 美元以上价差的有 '+medium+' 单，其中 '+large+' 单达到 2,000 美元。';
   document.querySelector('#crossCapital')!.textContent=(balance===start?'试验本金 ':'最接近的试验本金 ')+cashFormat.format(balance)+' USDT · 逐笔取整';
   document.querySelectorAll<HTMLTableRowElement>('#crossTable tbody tr').forEach((tr,i)=>{
     const row=study[i];

@@ -153,7 +153,7 @@ test('the pending card distinguishes the one-minute wait, price trigger and expi
  assert.match(view(r,t+MIN+5000),/等待触发/);
  const gap=step(r,[t+MIN,49900,50000,49900,49950,1,1],[],true);
  const timeout=step(r,[t+11*MIN,50100,50150,50100,50120,1,1],[],true);
- assert.match(view(gap,t+2*MIN),/已越过挂单价/);
+ assert.match(view(gap,t+2*MIN),/只挂单.*会立即买入.*撤销/);
  const html=view(timeout,t+12*MIN);
  assert.match(html,/做多.*50,000.0.*到期未成交/);
  assert.doesNotMatch(html,/data-fill=/);
@@ -171,12 +171,34 @@ test('missed orders show venue prices only within the eligible window, without a
  for(const label of ['近 24 小时未成交 · 1 笔','08:01','08:11','最高 49,800.0','还差 200.0','Bybit'])assert.ok(html.includes(label),label);
  assert.doesNotMatch(html,/data-fill=|最高 50,101/);
  const crossed=step(arm({...plan,offset:0},rule),bybit[1]!,[],true);
- assert.match(view(crossed),/开盘 49,700.0.*越过挂单价/);
+ assert.match(view(crossed),/开盘 49,700.0 低于买入限价.*只挂单.*会立即买入/);
  const short=arm({...plan,side:-1,stop:51000,target:48000},growthRules[0]!);
  const missed=step(short,binance[11]!,[],true);
  const prior=binance.map(([at]):Candle=>[at,50210,50300,50100,50220,1,1]);
  assert.match(dashboard([missed],market,[],frames,initial,{bybit,binance:prior}),/币安.*最低 50,100.0.*还差 100.0/);
  assert.doesNotMatch(dashboard([timeout],{...market,now:market.now+86400000},[],frames,initial,{bybit,binance}),/近 24 小时未成交/);
+});
+test('explain either side of a pullback and distinguish reversal triggers and equal opens',()=>{
+ for(const side of [1,-1]){
+   const p={time:t,entry:49500,side,stop:49500-side*800,target:49500+side*900,offset:0};
+   const r=arm(p,restingRules[3]!);
+   const trigger=arm(p,restingRules[2]!);
+   const bars:Candle[]=Array.from({length:3},(_,i)=>[t+i*MIN,49500+side*100,49610,49300,49500,1,1]);
+   const frames=[{rule:r.rule,b:bars,s:bars}];
+   const view=(row:typeof r,now:number)=>dashboard([row],{now,coverage:15,active:3,oi:0,balance:0,rate:0,delta:0,large:0,mid:49500,minute:bars[(now-t)/MIN]},[],frames,initial,{bybit:bars,binance:bars});
+   assert.match(view(r,t),side===1?/生效时须高于 49,500.0/:/生效时须低于 49,500.0/);
+   assert.match(view(trigger,t),side===1?/向上触及 49,500.0/:/向下触及 49,500.0/);
+   assert.equal(step(r,bars[0]!,[],true),r);
+   assert.equal(step(r,bars[1]!,[],true).state,'open');
+   const missed=step(trigger,bars[1]!,[],true);
+   assert.match(view(missed,t+2*MIN),/开盘.*触发价.*不追价/);
+   for(const gap of [0,-200]){
+     bars[1]=[t+MIN,49500+side*gap,49700,49300,49500,1,1];
+     const cancelled=step(r,bars[1],[],true);
+     assert.equal(cancelled.state,'expired');
+     assert.match(view(cancelled,t+2*MIN),gap===0?/开盘 49,500.0 等于/:side===1?/开盘 49,300.0 低于买入限价/:/开盘 49,700.0 高于卖出限价/);
+   }
+ }
 });
 test('a fresh signal can wait on a quote alone, an executable order still needs the live candle',()=>{
  const rule=restingRules[3]!,r=arm({...plan,offset:0},rule);

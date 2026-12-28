@@ -36,13 +36,16 @@ export function realize(account:Account,sizing:Sizing,net:number|null):Account{
  const equity=account.equity*(1+sizing.exposure*net);
  return {equity,peak:Math.max(account.peak,equity),history:[...(account.history??[]),net].slice(-40)};
 }
-export function suspended(rows:{end:number;net:number|null;sizing:Sizing}[],time:number,limit=.02){
+export function suspended(rows:{end:number;net:number|null;sizing:Sizing;wallet?:{basis:number;before?:number}}[],time:number,limit=.02){
  let change=1;
  for(let i=rows.length-1;i>=0;i--){
    const r=rows[i]!;
    if(r.net===null)continue;
-   if(r.end<=time-86400000)break;
-   change*=1+r.net*r.sizing.exposure;
+   if(r.end<=time-86400000){
+     if(!r.wallet)break;
+     continue; // Two orders may settle in the opposite order.
+   }
+   change*=1+r.net*r.sizing.exposure*(r.wallet?r.wallet.basis/r.wallet.before!:1);
  }
  return change<=1-limit;
 }
