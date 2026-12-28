@@ -1,73 +1,35 @@
-# LiquidityMapperFast
+# LiquidityMapperFast · BTC 永续模拟交易
 
-A free, open-source live liquidity heatmap, order book and footprint for crypto: the books of up to eleven spot and perpetual markets
-on seven exchanges (the default set) on one map, for about 150 coins, Bitcoin first. It runs in your browser, with no sign-up.
+[模拟持仓](https://svideos.cc/btc/) · [历史回测](https://svideos.cc/btc/?research=1) · [实时热力图](https://svideos.cc/btc/map/)
 
-[BTC paper simulator](https://svideos.cc/btc/) · [Build and run this fork](docs/reference.md#btc-strategy-assistant) · [Upstream heatmap](https://liquiditymapper.com/)
+这个分支把多交易所的流动性热力图和 BTCUSDT 永续合约模拟放在一起。可以先看订单簿上的买卖盘集中在哪里，再对照策略何时挂单、成交、加仓和平仓。
 
-![BTC on LiquidityMapperFast: the order books as a heatmap behind the candles, Hyperliquid's liquidation levels and the book's profile on the right](docs/images/hero.jpg)
+![BTC 流动性热力图，右侧为订单簿和成交量分布](docs/images/hero.jpg)
 
-<sub>A day of BTC, recorded by the optional local server reading 25 markets: the order books as a heatmap behind the candles,
-Hyperliquid's liquidation levels and the book's profile on the right.</sub>
+## 数据如何流动
 
-## What you see
+币安现货与永续合约的已收盘 K 线提供信号，Bybit 永续合约的行情、标记价格和资金费率用于模拟成交与计价。信号确认后等待一分钟，价格达到条件才可能成交。页面里的本金只用于换算显示金额。
 
-- **The heatmap**: the resting orders of every market you switch on, added up behind the candles, with the order book and its profile
-  beside them.
-- **Flow**: each exchange's cumulative volume delta (spot and perpetuals in colours of their own), the **Tape** of market orders, the
-  **Footprint**, **Bar stats**, **Delta** and CVD candles, and **Flow history**.
-- **Derivatives**: open interest, funding, long/short ratios and liquidations across exchanges; for BTC, Hyperliquid's **Liquidation
-  levels**.
-- **Chart tools**: VWAP and anchored profiles, TPO (Market Profile), Volume profile, Key levels, drawing tools, and your own indicators
-  in **Scripts**.
-- **Alerts**: **Highlights** mark the bars that stand out against the ones before them, in every pane at once; **Sounds** play on large
-  sweeps of market orders and, if you choose, on rare events in a pane; **Waves** turn the panels to glass that large orders light up.
-- **Your way**: saved layouts, 23 themes and your own, 12 languages, a backup file, and arrangements made for phones and tablets.
+**仅供模拟研究。** 程序无需交易账户密钥，也不会向交易所发单。历史收益受成交顺序、手续费和滑点假设影响，无法保证未来表现。
 
-## How it works
+## 本地运行
 
-The page connects to the exchanges' public feeds straight from your browser, in a Web Worker, and draws the live map from them. Your
-settings, layouts, drawings and scripts stay in your browser. The site is a set of static files on Cloudflare Pages.
+需要 Node.js 22.13 以上的 22.x 版本，或 23.4 及以上版本。在仓库根目录运行以下命令，启动热力图和行情记录服务。
 
-Two small services fill in what a browser cannot see on its own. One records history: BTC's order books, so the heatmap opens with the
-hours before you arrived, and the flow, liquidations and open interest of BTC and twenty more of the most traded coins. The other serves
-Hyperliquid's BTC liquidation levels. **Plus**, an optional paid part, pays for them. It opens the levels' history
-older than a week, the levels of profitable traders, and stop and take-profit levels; everything else is free.
-
-On your own computer, the page can also use a local server that records up to a week of history to SQLite and serves the page:
-**Run locally** in the page's bottom bar gives you a prompt that has your AI assistant set it up, and
-[docs/run-locally.md](docs/run-locally.md) has the steps by hand.
-
-## Run it yourself
-
-You need Node.js 22.13 or later on the 22 line, or 23.4 or later (the current LTS is best).
-
-```bash
-git clone https://github.com/Karlheinzniebuhr/LiquidityMapperFast.git
-cd LiquidityMapperFast
-npm install
-npm run dev:client   # the page alone, reading the exchanges from your browser: http://localhost:5173
-npm run dev          # builds, then starts the local server (it keeps a week of history once it runs): http://127.0.0.1:8787
-npm run live         # starts the built server again, without building
+```sh
+npm ci
+npm run dev
 ```
 
-`npm test` runs the tests and `npm run build:site` builds the static site into `dist/`.
+打开 [本地热力图](http://127.0.0.1:8787/)。策略模拟由独立进程运行。要构建并验证模拟站，在没有开发服务运行的工作目录中执行以下命令。
 
-## Read more
+```sh
+npm run build:btc
+npm run test:btc
+```
 
-- The **Guide** inside the page explains every control, and a one-minute **Tour** shows you around on a first visit.
-- [docs/reference.md](docs/reference.md): every feature in detail, for people working on the code.
-- [docs/guides/your-setup.md](docs/guides/your-setup.md): layouts, your own themes, and backups.
-- [docs/coins.md](docs/coins.md), [docs/languages.md](docs/languages.md), [docs/deployment.md](docs/deployment.md) and
-  [docs/plus.md](docs/plus.md).
+热力图输出到 `dist/`，策略页面输出到 `build/strategy/`。按[策略运行说明](docs/reference.md#btc-strategy-assistant)配置快照路径与私有状态目录，再启动策略进程。服务器配置示例在 [deploy/btc](deploy/btc/)。
 
-## Feedback
+## 许可与致谢
 
-Found a bug or have an idea? [Open an issue](https://github.com/Karlheinzniebuhr/LiquidityMapperFast/issues), or write to
-[@karlbooklover](https://x.com/karlbooklover) on X. If the page is useful to you, a star on this repository helps other traders find it.
-
-## Licence
-
-The code is MIT, see [LICENSE](LICENSE). The data the page's own servers record and serve (the history, the liquidation levels, the stop
-and take-profit levels) is not part of that licence: a site, app or copy of the code that uses it must show the credit
-**Data: liquiditymapper.com**, linked to the site, where the data appears. See the [terms](https://liquiditymapper.com/terms/#data-credit).
+本分支基于 [Karl 的 LiquidityMapperFast](https://github.com/Karlheinzniebuhr/LiquidityMapperFast)，代码采用 [MIT 许可](LICENSE)。使用上游托管数据时，请遵守[数据署名条款](https://liquiditymapper.com/terms/#data-credit)，在数据展示处标明 [Data: liquiditymapper.com](https://liquiditymapper.com/)。
