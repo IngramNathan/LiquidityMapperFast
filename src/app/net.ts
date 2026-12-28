@@ -14,7 +14,7 @@ import { parsePriceHistory, priceTimeframeMs, type PriceHistoryAnswer } from '..
 import type { BootstrapState, FootprintResponse, LayersMessage, LiquidationsMessage, LiveHandlers, OiPushMessage, PrintsMessage, TickMessage } from './source.ts';
 import { t } from './i18n.ts';
 // Every request of this module is counted while it is out (quiet.ts): the Flow history's warm-up waits for the page's own loads to drain.
-import { trackedFetch as fetch } from './quiet.ts';
+import { serverPath, trackedFetch as fetch } from './quiet.ts';
 
 /** `priority`: where the browser puts the request among those waiting for one of its six connections to the server (Fetch Priority; ignored where unknown). */
 async function request(path: string, signal?: AbortSignal, priority?: 'high' | 'low'): Promise<Response> {
@@ -220,7 +220,7 @@ export function connectLive(handlers: LiveHandlers, { silenceMs = 20_000, pollMs
   const sayTape = (): void => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ t: 'tape', on: tapeOn })); };
   const lost = () => { lsDrop('live-closed'); handlers.onClose(attempt + 1, location.host); if (!closed) timer = window.setTimeout(open, Math.min(10_000, 500 * 2 ** attempt++)); };
   const open = () => {
-    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/v2/ws`;
+    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${serverPath('/api/v2/ws')}`;
     const current = new WebSocket(url); current.binaryType = 'arraybuffer'; socket = current;
     lsKnown = 'unknown';
     current.onopen = () => {

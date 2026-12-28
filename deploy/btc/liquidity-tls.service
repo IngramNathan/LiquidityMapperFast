@@ -1,0 +1,7 @@
+[Unit]
+Description=Renew BTC site IP certificate
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker run --rm -v /opt/liquidity-btc/certs:/etc/letsencrypt -v /opt/adult-search/data/certbot/www:/webroot certbot/certbot renew --cert-name btc --quiet
+ExecStart=/usr/bin/docker exec liquidity-https nginx -s reload

@@ -1,0 +1,37 @@
+limit_req_zone $binary_remote_addr zone=market:10m rate=35r/s;
+limit_conn_zone $binary_remote_addr zone=clients:10m;
+server {
+ listen 65010 ssl;
+ server_name btc.example.com;
+ ssl_certificate /tls/live/btc/fullchain.pem;
+ ssl_certificate_key /tls/live/btc/privkey.pem;
+ ssl_protocols TLSv1.2 TLSv1.3;
+ error_page 497 =301 https://btc.example.com:65010$request_uri;
+ root /var/www;
+ server_tokens off;
+ access_log off;
+ gzip on;
+ gzip_types text/css application/javascript application/json image/svg+xml;
+ add_header X-Robots-Tag noindex always;
+ add_header X-Content-Type-Options nosniff always;
+ add_header Referrer-Policy no-referrer always;
+ add_header X-Frame-Options SAMEORIGIN always;
+ add_header Cache-Control no-store;
+ location = / { return 302 /strategy/; }
+ location ^~ /strategy/map/ { rewrite ^/strategy(/map/.*)$ $1 redirect; }
+ location /strategy/ { try_files $uri $uri/ =404; }
+ location /map/ { try_files $uri $uri/ =404; }
+ location /map/api/ { rewrite ^/map(/api/.*)$ $1 last; }
+ location ~ ^/api/(v2/|health$|orderbooks/venues$) {
+   limit_except GET { deny all; }
+   limit_conn clients 24;
+   limit_req zone=market burst=120 nodelay;
+   proxy_pass http://127.0.0.1:8787;
+   proxy_http_version 1.1;
+   proxy_set_header Host $http_host;
+   proxy_set_header Upgrade $http_upgrade;
+   proxy_set_header Connection "upgrade";
+   proxy_read_timeout 150s;
+ }
+ location / { root /var/www/map; try_files $uri =404; }
+}

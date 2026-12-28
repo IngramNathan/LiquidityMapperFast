@@ -1,0 +1,20 @@
+[Unit]
+Description=LiquidityMapperFast BTC strategy
+After=network-online.target liquidity-mapper.service
+Wants=network-online.target liquidity-mapper.service
+
+[Service]
+User=liquidity
+WorkingDirectory=/opt/liquidity-btc/app
+Environment=STRATEGY_FILE=/opt/liquidity-btc/www/strategy/panel.html
+ExecStart=/usr/bin/node build/node/server/strategy/main.mjs
+Restart=always
+RestartSec=5
+MemoryMax=512M
+NoNewPrivileges=yes
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/liquidity-btc/www/strategy
+[Install]
+WantedBy=multi-user.target

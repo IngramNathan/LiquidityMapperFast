@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090f18">
+<title>BTC 持仓 · LiquidityMapperFast</title>
+<link rel="icon" href="./map/icons/icon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="./client.ts"></script>
+</head>
+<body>
+<header><nav>
+<div class="brand"><svg viewBox="0 0 32 32" width="31" height="31" aria-hidden="true"><path stroke="currentColor" stroke-width="3.5" stroke-linecap="round" d="M3 12v9m6-14v18m7-21v14m7-9v16m6-12v7"/></svg><b>Liquidity<span>Mapper</span></b></div>
+<a id="home" href="./">持仓</a><a id="research" href="?research=1">回测</a><a href="./map/" target="_blank" rel="noopener">热力图 ↗</a>
+<span class="online"><i></i><span id="status" role="status">连接中</span></span>
+</nav></header>
+<div class="shell">
+<div class="alert-row">
+<label class="capital">模拟初始本金 <input id="capital" type="number" inputmode="decimal" min="0.01" max="999999999" step="0.01" value="10000" required> USDT</label>
+<span role="status" id="notice"></span><button type="button" id="notify" hidden disabled aria-pressed="false">开仓提醒</button>
+</div>
+<section id="swing" hidden>
+<div class="line"><h1>Bybit 永续 · 全仓 10×</h1><b class="amber">高风险模拟</b></div>
+<small id="cycleCapital"></small>
+<div id="cycleSummary">
+<div class="yearly" aria-live="polite">
+<div><small>年化收益</small><strong class="up" id="cycleAnnual"></strong></div>
+<div><small>平仓笔数</small><strong id="cycleCount"></strong></div>
+<div><small>最大回撤</small><strong id="cycleDraw"></strong></div>
+</div>
+<small>年化目标 300%–500% · <span id="goalStatus"></span></small>
+<details id="cyclePeriods"><summary>各区间对比</summary>
+<table id="cycleTable"><thead><tr><th>区间</th><th>胜率</th><th>年化收益</th><th>最大回撤</th></tr></thead>
+<tbody>
+<tr><td>近 3 年</td><td></td><td></td><td></td></tr>
+<tr><td>近 4 年</td><td></td><td></td><td></td></tr>
+<tr><td>近 1 年</td><td></td><td></td><td></td></tr>
+</tbody></table>
+</details>
+<div class="line cycle-picker" role="group" aria-label="查看区间明细">
+<button type="button" data-period="1" aria-pressed="true">近 3 年</button>
+<button type="button" data-period="0" aria-pressed="false">近 4 年</button>
+<button type="button" data-period="2" aria-pressed="false">近 1 年</button>
+</div>
+<div class="yearly" aria-live="polite">
+<div><small>累计净赚 USDT</small><strong class="up" id="cycleProfit"></strong></div>
+<div><small>月均平仓</small><strong id="cycleMonthly"></strong></div>
+<div><small>平均每笔间隔</small><strong id="cycleGap"></strong></div>
+</div>
+<p class="amber">按 5,500 USDT 测算，近三年年化 305.35%。入场再晚一分钟降至 265.47%，四年年化为 197.57%。</p>
+<details id="tradeMix"><summary>持仓时间与交易明细</summary>
+<p>一次开仓到全部平仓算一笔，分批加仓合并计算。整单胜率 <b id="cycleRate"></b>。</p>
+<p id="cycleDetail"></p><p id="flowResult"></p>
+</details>
+</div>
+<details id="cycleTerms"><summary>收益是否稳定？交易成本有多大影响？</summary>
+<p>四年内按平仓记录每天往前看 365 天。1,097 段中有 445 段在目标区间，168 段超过 500%。最差一段收益 16.08%，中间值 318.67%。这些时段大量重叠。再看更早的 2021.12.26 至 2022.12.25，单独运行亏损 11.98%。</p>
+<p>以下均用 5,500 USDT，只有第一行使用上一版规则。</p>
+<div class="scroll"><table><thead><tr><th>三年回测</th><th>平仓</th><th>年化</th><th>最大回撤</th></tr></thead>
+<tbody>
+<tr><td>上版 · 风险约 5%</td><td>789</td><td>146.22%</td><td>28.10%</td></tr>
+<tr><td>新版 · 风险约 7.5%</td><td>778</td><td>305.35%</td><td>34.75%</td></tr>
+<tr><td>入场晚一分钟</td><td>720</td><td>265.47%</td><td>35.62%</td></tr>
+<tr><td>仅首仓挂单优惠</td><td>778</td><td>260.24%</td><td>35.12%</td></tr>
+<tr><td>全部按吃单价</td><td>778</td><td>193.01%</td><td>35.43%</td></tr>
+<tr><td>单边成本 0.10%</td><td>778</td><td>135.73%</td><td>36.90%</td></tr>
+<tr><td>去掉背离单</td><td>604</td><td>224.63%</td><td>37.22%</td></tr>
+</tbody></table></div>
+<p>按每 1 万 USDT 的成交额算，符合挂单条件的成交估计花 2 USDT，其他成交估计花 7 USDT。成本压力测试把每次成交都改成 10 USDT。另计资金费。</p>
+<p>各主区间独立空仓起算，预读 90 天。数量按 0.001 BTC 取整，单笔至少 5 USDT。网站模拟账户按比例记账，三年为 306.44%。2023.03.24 币安现货缺失，跳过相关信号。历史数据已多次研究，未复原实际排队，未来收益未知。</p>
+<p>上版四年年化 94.70%，最大回撤 30.97%，最差连续一年亏 5.04%。上版三年按单边 0.10% 成本测算为 69.27%。</p>
+</details>
+<details id="former"><summary>币安旧版 · 先前的 310.20% 如何计算</summary>
+<p>旧版三年共 771 笔，单边成本 0.07% 时年化 310.20%，改为 0.10% 后为 168.19%。其中 198 笔背离交易合计亏损 4,093.11 USDT，已经计入回测，不影响模拟余额。</p>
+</details>
+<details id="archiveCycle"><summary>旧版一年对照与历次试验</summary>
+<div class="line"><h2>旧版一年回测</h2><small>空白指标起步</small></div>
+<small>2025.12.26 – 2026.12.25 · 365 天回测 · 已扣费</small>
+<div class="yearly">
+<div><small>旧版本金收益</small><strong class="up" id="gain"></strong></div>
+<div><small>胜率</small><strong id="wins"></strong></div>
+<div><small>最大回撤估计</small><strong id="drop"></strong><small>含持仓浮亏</small></div>
+</div>
+<p>旧版 <span id="count"></span>，净赚 <b class="up"><span id="earned"></span> USDT</b>。</p>
+<div id="crossStudy">
+<div class="line"><h2>全仓试验</h2><small class="amber">仅回测 · 未启用高风险参数</small></div>
+<small id="crossCapital"></small>
+<table id="crossTable"><thead><tr><th>区间与杠杆</th><th>胜率</th><th>年化</th><th>最大回撤</th></tr></thead>
+<tbody>
+<tr><td>365 天 · 5×</td><td></td><td></td><td></td></tr>
+<tr><td>365 天 · 7×</td><td></td><td></td><td></td></tr>
+<tr><td>365 天 · 10×</td><td></td><td></td><td></td></tr>
+<tr><td>724 天 · 5×</td><td></td><td></td><td></td></tr>
+<tr><td>2,551 天 · 5×</td><td></td><td></td><td></td></tr>
+</tbody></table>
+<p id="crossResult"></p>
+<details id="crossTerms"><summary>为什么保留原风险上限？</summary>
+  <p>以 5,500 USDT 和全仓 5× 复核，连续近七年每天往前看 365 天，共有 2,187 段，只有 15 段同时达到旧目标（年化 100% 至 150%、胜率至少 75%），1,330 段亏钱。区间相互重叠，按平仓日计入盈亏。</p>
+  <p>同样是最近一年，提前读入过去的行情后，收益为 110.09%，胜率降至 74.62%。此时把单边成本提高到 0.10%，收益降至 81.49%。</p>
+<p>试验中初始保证金最多占本金 30%，单笔计划止损上限提高到 5%，24 小时亏损暂停线放宽到 7.5%，取消起步和回撤减仓。价格走出原止损距离的一半时先减仓，比例按首仓价格的 0.25% 除以首平价差计算，最少一成。余仓止损移至均价，目标不变。</p>
+<p>每段独立从空仓起算。365 天回测从空白指标开始。单边成本估计 0.07%，另计资金费。逐分钟检查标记价，权益不高于持仓市值 1% 作为风险警戒。历史已多次用于研究，结果不保证复现。</p>
+</details>
+</div>
+<h2>分批止盈能多赚多少？</h2>
+<table id="partial"><thead><tr><th>退出条件</th><th>胜率</th><th>收益率</th><th>净赚 USDT</th></tr></thead>
+<tbody>
+<tr><td>旧版整单退出</td><td></td><td class="up"></td><td></td></tr>
+<tr><td>先平六成，等远目标</td><td></td><td></td><td></td></tr>
+<tr><td>先平六成，到原目标</td><td></td><td></td><td></td></tr>
+<tr><td>少平，留到原目标</td><td></td><td></td><td></td></tr>
+</tbody></table>
+<p id="horizon"></p>
+<small id="annualMode"></small>
+<details id="runners"><summary>怎样分批，为什么没上线？</summary>
+<p>价格走出原止损距离的七成时先卖一部分，余仓止损移到均价。远目标取原目标距离的两倍和 2,000 美元中的较大值。少平方案用首仓价的 0.25% 除以到首次止盈的价差，最少平一成。这个比例预留了交易成本，仍可能亏损。</p>
+<p>1,000 到 10,000 USDT 每隔 100 逐笔回放。开仓和加仓按 0.001 BTC 向下取整，低于 50 USDT 跳过。第一次减仓按最近的 0.001 BTC 计算，最少一档。不能拆分时整单退出。其他本金按未取整的收益率折算。每笔加减仓合算一单，未平仓不计。以下其他历史对照均未取整。</p>
+<p>同时检验 11 种入场、8 种退出。没有组合在 2020–22 和 2023–24 两段都追平远目标方案的收益与胜率，且在提高成本后两段都盈利。另测盘口和多空方向，仍未达标。历史表现不代表未来收益。</p>
+</details>
+<details id="distance"><summary>整单等更大价差 · 未取整</summary>
+<table><thead><tr><th>止盈方式</th><th>胜率</th><th>本金收益</th></tr></thead>
+<tbody>
+<tr><td>旧版策略</td><td>65.93%</td><td class="up">+55.90%</td></tr>
+<tr><td>至少 1,000 美元</td><td>64.04%</td><td>+50.14%</td></tr>
+<tr><td>至少 2,000 美元</td><td>50.65%</td><td>+27.95%</td></tr>
+<tr><td>至少 3,000 美元</td><td>39.53%</td><td>+5.22%</td></tr>
+</tbody></table>
+<small>旧版盈利单平均抓到 1,505 美元价差。</small>
+</details>
+<details id="sameEntries"><summary>为什么等得更久反而少赚？</summary>
+<p>单独重放原来的 182 笔交易。止盈距离至少 2,000 美元时，120 笔盈利单中有 27 笔转亏。至少 3,000 美元时，有 44 笔转亏。两种做法都没让原来的 62 笔亏损单扭亏。</p>
+<p>这项检查固定开仓点，只对比单笔输赢。上表按同一时间只能持有一笔仓位重新计算，持仓更久可能错过下一单。</p>
+</details>
+<details id="longRun"><summary>换到其他年份，结果还好吗？</summary>
+<p>旧版策略在 2020.01.01 至 2026.12.25 的 2,551 天内，复合年化 7.41%，胜率 55.31%，最大回撤估计 14.11%。再往前检查 2019 年的 111 天，亏损 7.82%，333 次资金费结算中有 307 次按合约开盘价估算。</p>
+<p>先平六成的方案在 2025 年亏损 0.77%，2,551 天复合年化仅 2.22%。它在价格走出初始止损距离的七成时减仓，剩余仓位止损移至均价，仍要扣除费用。</p>
+<p>把原目标拉远时，保留硬止损和趋势反转退出，取消原来提前锁定利润的退出。试验未改动当前模拟持仓。</p>
+</details>
+</details>
+</section>
+<section id="warning"><h2>等待最新行情</h2>数据未确认，暂停开仓。页面会自动重试。</section>
+<main hidden></main>
+<details id="book-guide"><summary>入场与平仓规则</summary>
+<p><b>波段筛选</b>　最小目标价差以 500 美元为基准，适用下限为首仓价的 0.6%，上限为 1%。币价 3 万、7 万、10 万美元时，门槛分别为 300、500、600 美元。实际目标还取决于波动，提前退出可能小于门槛。</p>
+<p><b>震荡反转</b>　波段单优先。小时线震荡时，每 5 分钟检查放量突破。需突破前 20 根极值，量比至少 1.5，实体与现货、永续主动成交方向一致，振幅至少 3 ATR 且低于 3.5%。等价格反穿突破前的开盘价才模拟入场。止盈距离取首仓价 0.6% 和 3 ATR 中较大值，止损距离是止盈的 3 倍，采用固定止盈止损。</p>
+<p><b>1 小时 · 行情切换</b>　按信号前 24 小时和 96 小时的平均收盘价判断短期行情。短均价高出长均价 1 个 ATR 以上为偏多，低出 1 个 ATR 以上为偏空，其余为震荡。前 96 小时未满按震荡处理。每张单按信号时的行情锁定入场与退出条件。</p>
+<p><b>密集区回踩</b>　前 24 根小时线按典型价归到 50 美元价格档，取成交量最大档的中心。收盘上穿等回踩做多，下穿等反弹做空。信号小时永续主动净量反向，或此前 4 小时现货与永续净量都反向时，放弃这类入场。偏多或偏空时，信号小时永续净主动量占比超过 15% 不追单。</p>
+<p>顺势与震荡回踩距收盘价 0.25 ATR，目标约 1.7R。逆势反转距收盘价 0.15 ATR，目标 1.6R。</p>
+<p><b>顺势收回</b>　没有符合方向和订单流条件的密集区信号时，偏多行情跌破前 24 小时最低价又收回，且收在本根中点上方，回踩做多。偏空行情突破前 24 小时最高价又回落，且收在中点下方，反弹做空。限价距收盘价 0.25 ATR，目标 0.8R。</p>
+<p>小时线振幅超过 4% 时不入场。挂单有效 2 小时，穿过限价至少 0.01% 才计成交。硬止损距离取 3 ATR 和收盘价 0.8% 中较大值。</p>
+<p><b>5 分钟 · 放量反转</b>　收盘突破此前 20 根极值，实体、现货与永续主动净量同向，量比 ≥ 1.5，振幅 ≥ 0.7% 且低于 3.5%。永续净量占比绝对值须达 25%，若振幅达到前 20 根平均振幅的 4 倍，则须达 20%。向上突破后跌回信号开盘价做空，向下突破后涨回做多。挂单有效 10 分钟。硬止损取 3 ATR 和收盘价 0.7% 中较大值，目标 2R。</p>
+<p><b>分批建仓</b>　首仓占本单计划的 70%。多单在首仓价下方 0.05R、0.10R、0.15R 各加 10%，空单反向。从首仓下一分钟起，每分钟最多加一次，限价须穿过 0.01%。5 分钟单可加仓 10 分钟，小时单可加仓 2 小时。加仓不移动硬止损和目标，启动退出后撤销剩余档位。</p>
+<p>R 是首仓价到原止损的距离。ATR 取信号前 14 根。收盘确认后留一整分钟再接受成交，开盘跳过首仓价即撤单。止盈止损同分钟触发按止损，跳空止损按更差开盘价。开仓分钟止盈须收盘确认。加仓价与止盈价同分钟触及，不计该档加仓；与止损同时触及，计入该档亏损。</p>
+<p><b>动态退出</b>　不设到期平仓。连续两根收盘逆向偏离首仓 ≥ 0.7R 且处于此前八根量加权均价不利侧，准备止损。有利收盘达到 0.7R 后回吐 ≥ 0.25R（5 分钟为 0.85R 和 0.35R），且最新收盘逆向但仍高于多单首仓价或低于空单首仓价，准备提前止盈。两者都要求两根合计的现货与永续主动净量同时反向。一整分钟后按开盘价退出，期间硬止损和目标继续有效。</p>
+<p><b>5 分钟 · 订单流背离</b>　空仓时依次看前一 UTC 日高低点扫过后收回、过去 24 小时中线穿越、过去 24 小时边界突破。现货主动净量须支持交易方向，永续反向。振幅低于 3.5%，等回踩 0.25 ATR 限价成交。三类目标分别为前日中线、区间远端、从收盘价再走半个区间。最少预留 0.6%，止损取 3 ATR 和首仓价 0.7% 中较大者。保护利润的观察线为 0.7R 和 0.25R。</p>
+<p><b>Bybit 全仓 10× · 高风险模拟</b>　币安现货和永续判断买卖方向及动态退出。上下平移入场、止盈和止损价，差额取两所信号收盘时的永续价差。相差超过 0.2% 放弃开仓。成交、加仓、硬止盈止损和标记价均取自 Bybit。</p>
+<p>初始保证金最多占净值 30%，名义持仓最多 3 倍。震荡反转和背离单先按原上限的四分之一，小时单止损距离不足 1.8% 时减半。所有新单再限制计划亏损约 7.5%，包括双边成本和滑点缓冲。旧单按原规则结算。</p>
+<p>全仓按标记价估算账户权益。分钟内若扣费后权益不高于持仓市值的 1%，模拟按不利极值退出。这个警戒线没有复原交易所各档维持保证金。极端行情可能损失全部模拟余额。</p>
+<p>已实现余额从峰值回落 20%、35% 时，新单预算分别减至一半、四分之一。24 小时已实现净亏损达到 15% 暂停新开仓。跳空及资金费可能使亏损超出预算。</p>
+<p>同时只保留一个挂单或仓位。依次检查 5 分钟放量反转、小时波段、震荡反转和背离。5 分钟单平仓后冷却 15 分钟，小时单冷却 2 小时。跨所记录不足、持仓量一小时跌超 2%、反向盘口失衡超过 60% 或同向资金费率超过 0.05% 时暂停相应入场。收盘后的前 55 秒内复查，过期不补单。</p>
+<p>页面约每 5 秒刷新。盘中触价为暂估，分钟收盘后确认。模拟账户按比例折算，未按最小下单量取整。回踩首仓、分钟开盘仍距档位至少 0.01% 的加仓，以及首仓次分钟起从目标内侧穿过 0.01% 的止盈按挂单估算。其他成交按吃单估算。另计资金费，未来加仓、跳空及资金费可能改变盈亏。</p>
+</details>
+<section id="validation" hidden>
+<details><summary>旧版分批建仓 · 历史检验</summary>
+<p>以下为旧版未取整对照，早期留出期净亏损 6.43%。</p>
+<div class="scroll"><table><thead><tr><th>区间</th><th>胜 / 平仓</th><th>胜率</th><th>账户净收益</th><th>复合年化</th><th>平仓回撤</th><th>分钟回撤估计</th><th>旧版净收益</th></tr></thead><tbody>
+<tr><td>最近 365 天</td><td>120 / 182</td><td>65.93%</td><td class="up">+55.90%</td><td>55.90%</td><td>3.75%</td><td>5.28%</td><td>+44.14%</td></tr>
+<tr><td>原 1,150 天</td><td>363 / 598</td><td>60.70%</td><td class="up">+134.97%</td><td>31.15%</td><td>10.50%</td><td>11.39%</td><td>+114.11%</td></tr>
+<tr><td>扩展 2,245 天</td><td>660 / 1,184</td><td>55.74%</td><td class="up">+106.24%</td><td>12.49%</td><td>11.42%</td><td>11.90%</td><td>+84.38%</td></tr>
+<tr><td>留出 306 天</td><td>73 / 142</td><td>51.41%</td><td class="down">−6.43%</td><td>—</td><td>10.38%</td><td>11.19%</td><td>−4.09%</td></tr>
+</tbody></table></div>
+<p><small>前三行均截至 2026 年 12 月 25 日，参与过策略研究。最后一行为规则固定后检验的 2020 年 1 月 1 日至 11 月 1 日。</small></p>
+<details id="comparison"><summary>衍生品信号与仓位对照 · 724 天</summary>
+<p>2025 年 1 月 1 日至 2026 年 12 月 25 日，按时间推进。新信号每季度用此前已结束的数据训练，初筛 28 种组合仅 1 种入围。原有价格历史参与过研究。</p>
+<div class="scroll"><table><thead><tr><th>模拟方案</th><th>胜 / 平仓</th><th>胜率</th><th>复合年化</th><th>分钟回撤估计</th><th>提高成本后年化</th></tr></thead><tbody>
+<tr><td>旧版</td><td>215 / 354</td><td>60.73%</td><td>34.03%</td><td>7.66%</td><td>20.76%</td></tr>
+<tr><td>持仓与多空比过滤</td><td>198 / 334</td><td>59.28%</td><td>21.76%</td><td>8.84%</td><td>14.59%</td></tr>
+<tr><td>单笔风险预算 3%</td><td>205 / 343</td><td>59.77%</td><td>45.56%</td><td>19.11%</td><td>36.47%</td></tr>
+<tr><td>计划名义仓位固定 150%</td><td>193 / 322</td><td>59.94%</td><td>72.23%</td><td class="down">37.07%</td><td>47.95%</td></tr>
+</tbody></table></div>
+<p>各方案独立分批建仓，保留 24 小时亏损暂停。压力测试把单边成本从 0.07% 提到 0.10%，重新计算仓位、暂停和成交。后三种方案均未纳入主策略。</p></details>
+<details><summary>成交频率与成本压力</summary>
+<p>原 1,150 天内成交 599 笔，平均 1.92 天一笔，最长间隔约 11 天 8 小时。平仓持有时间中位数 14 小时 46 分。598 笔平仓中，99 笔仅首仓，91 笔加一次，94 笔加两次，314 笔加满三次。</p>
+<p>保持成交与仓位不变，单边总成本从 0.07% 提高到 0.10% 后，最近 365 天净收益为 +48.56%，原区间年化为 26.20%，扩展区间年化为 9.37%，留出期净收益为 −8.14%。</p></details>
+</details>
+</section>
+<details id="guide" hidden><summary>回测口径</summary>
+<p>币安现货和永续产生信号，Bybit BTCUSDT 永续逐分钟模拟成交和退出。回踩首仓及符合条件的加仓与止盈按 0.02% 挂单费，其余按 0.055% 吃单费及 0.015% 滑点估算。按各档成交时间计入历史资金费，结算价格取该分钟标记开盘价。</p>
+<p>各区间独立起算，不能相加。扩展期和留出期分别有 10 天和 5 天现货数据不完整。缺失时跳过依赖受影响数据的信号和订单流确认，已有仓位仍按永续价格复核止盈、止损和加仓。</p>
+<p>近 30 / 90 天取最近 92 天回放中的入场记录。每次从开仓到整仓退出只算一笔。开仓含期末持仓，收益和胜率只统计已平仓。分钟回撤含浮亏，按仓内分钟高低价先有利后不利估计。</p>
+<p>线上额外检查跨所覆盖、盘口、持仓量和当时费率。历史回放未模拟这些过滤、排队、部分成交、强平和断网。历史表现不代表未来收益。</p>
+</details>
+<footer>LiquidityMapperFast · BTCUSDT <span>模拟策略 · 无实盘交易</span></footer>
+</div></body></html>

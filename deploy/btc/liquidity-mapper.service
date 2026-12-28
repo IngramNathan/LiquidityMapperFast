@@ -1,0 +1,22 @@
+[Unit]
+Description=LiquidityMapperFast BTC recorder
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=liquidity
+WorkingDirectory=/opt/liquidity-btc/app
+Environment=ENABLE_LIVE_FEEDS=true CANDLE_INTERVAL=1m PORT=8787 ENABLE_HYPERTRACKER=false
+ExecStart=/usr/bin/node --max-old-space-size=2400 build/node/server/main.mjs
+Restart=always
+RestartSec=8
+MemoryMax=3500M
+CPUQuota=130%
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/liquidity-btc/app/data
+
+[Install]
+WantedBy=multi-user.target

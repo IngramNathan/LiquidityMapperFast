@@ -17,8 +17,13 @@ export function track<T>(work: Promise<T>): Promise<T> {
   return work.then(value => { done(); return value; }, (error: unknown) => { done(); throw error; });
 }
 
+/** Keep API and socket requests beside the ready probe when mounted in a subdirectory. */
+export function serverPath(path: string, pathname = globalThis.location?.pathname ?? '/'): string {
+  return pathname.slice(0, pathname.lastIndexOf('/')) + path;
+}
 /** `fetch`, counted. */
-export const trackedFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => track(fetch(input, init));
+export const trackedFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+  track(fetch(typeof input === 'string' && input.startsWith('/api/') ? serverPath(input) : input, init));
 
 /** Milliseconds since the last of the page's own requests settled; 0 while one is out. */
 export function quietMs(now = performance.now()): number { return inFlight > 0 ? 0 : now - quietSince; }

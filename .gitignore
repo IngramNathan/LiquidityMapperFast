@@ -1,7 +1,11 @@
 node_modules/
 dist/
-data/*.sqlite*
-data/runtime/
+/data/
+/strategy-state/
+/certs/
+*.pem
+*.key
+*.log
 .env
 .env.*
 !.env.example

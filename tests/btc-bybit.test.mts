@@ -1,0 +1,100 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {bybitBars,bybitFees,bybitQuote,bybitHistory,bybitLive} from '../src/server/strategy/bybit.mts';
+import {MIN} from '../src/server/strategy/fast.mts';
+import {boundToVenue,arm,pnl,step,addPrice} from '../src/server/strategy/adaptive.mts';
+import {bybitRules,growthRules,restore,update} from '../src/server/strategy/positions.mts';
+import {dashboard,research} from '../src/server/strategy/adaptive-view.mts';
+import type {Candle} from '../src/shared/series.ts';
+import {initial} from '../src/server/strategy/risk.mts';
+const t=Date.UTC(2026,11,25);
+const row=[String(t),'50001','50008','49990','50000','12','600000'];
+const raw=[{symbol:'BTCUSDT',fundingRateTimestamp:String(t),fundingRate:'0.0001'}];
+const plan={time:t,entry:50000,stop:49000,target:52000,side:1};
+test('Bybit caps loss before drawdown sizing and credits only the first resting limit',()=>{
+ const venue=bybitRules[1]!;
+ const p=boundToVenue({...plan,stop:47500},venue,50000,50000)!;
+ const r=arm(p,venue);
+ assert.ok(Math.abs(r.ladder!.max-.05/.0519)<1e-10);
+ assert.equal(arm(p,venue,{equity:.8,peak:1}).ladder!.max,r.ladder!.max*.5);
+ const opened=step(r,[t+MIN,50100,50150,49900,50000,1,1],[],true);
+ const added=step(opened,[t+2*MIN,50000,50100,49500,49900,1,1],[],true);
+ assert.equal(added.ladder!.added.length,1);
+ const a=addPrice(added,1);
+ const v=.55*(-.0002-.0007)+.15*((50000-a)-(a+50000)*.0007)/a;
+ assert.ok(Math.abs(pnl(added,50000,t+3*MIN,[])-v/.7)<1e-10);
+ assert.equal(pnl(arm(p,bybitRules[0]!),50000,t,[]),-.0014);
+});
+test('Bybit forward journal uses closed Bybit price and execution bars, rejecting a large spread',()=>{
+ const time=t+5*MIN;
+ const b:Candle[]=Array.from({length:288},(_,i)=>[t-(288-i)*5*MIN,50000,51000,49000,50000,100,5,50]);
+ for(let j=274;j<288;j++){b[j]![2]=50100;b[j]![3]=49900;}
+ b.push([t,49100,49400,48700,49300,100,5,40]);
+ const s=structuredClone(b);s[288]![7]=60;
+ const frames=[{rule:bybitRules[3]!,b,s}];
+ const market={now:time+3000,coverage:15,active:3,oi:0,balance:0,rate:0,delta:0,large:0};
+ const m:Candle=[time-MIN,49200,49320,49200,49320,1,1];
+ const j=update({cursor:time,rows:[]},[m],frames,[],market);
+ assert.equal(j.rows[0]!.entry,49270);
+ assert.equal(update({cursor:time,rows:[]},[[time-MIN,49200,49500,49200,49500,1,1]],frames,[],market).rows.length,0);
+ const html=dashboard(j.rows,{...market,mid:49320,minute:m},[],frames);
+ assert.match(html,/Bybit/);
+ assert.match(html,/5.00%/);
+ assert.match(research([],time,undefined,true),/Bybit/);
+});
+test('Bybit binds a ticket once to the last closed spread and rejects an outlier without changing legacy orders',()=>{
+ const live=bybitRules[1]!,old=growthRules[1]!;
+ assert.equal(boundToVenue(plan,old,50000,50200),plan);
+ assert.equal(boundToVenue(plan,live,50000,50200),null);
+ const p=boundToVenue(plan,live,50000,50012.3)!;
+ assert.deepEqual([p.entry,p.stop,p.target],[50012.3,49012.3,52012.3]);
+ assert.equal(plan.entry,50000);
+ const r=arm(p,live);
+ const journal={rows:[r],cursor:t,account:initial};
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(journal))),journal);
+});
+const feed=async(url:string)=>{
+ const q=new URL(url);
+ const funding=q.pathname.endsWith('funding/history'),start=Number(q.searchParams.get('start'));
+ const n=(Number(q.searchParams.get('end'))+1-start)/MIN;
+ const bars=Array.from({length:n},(_,i)=>[String(start+i*MIN),...row.slice(1)]).reverse();
+ return {retCode:0,result:{category:'linear',symbol:'BTCUSDT',list:funding?raw:bars}};
+};
+test('Bybit cold start, minute rollover and funding gaps fail closed without replacing settled data',async()=>{
+ const c=await bybitHistory(t,t+MIN,feed);
+ assert.equal(c.fees.length,1);
+ assert.equal(c.bars.length,1);
+ assert.equal(c.marks.get(t)!.low,49990);
+ const next=await bybitHistory(t,t+3*MIN,feed,c);
+ assert.deepEqual(next.bars.map(b=>b[0]),[t,t+MIN,t+2*MIN]);
+ assert.deepEqual(next.fees,c.fees);
+ const newDay=await bybitHistory(t+MIN,t+4*MIN,feed,next);
+ assert.equal(newDay.bars[0]![0],t+MIN);
+ assert.equal(newDay.fees.length,0);
+ assert.equal(newDay.marks.has(t),false);
+ await assert.rejects(bybitHistory(t,t+MIN,async url=>url.includes('funding/')?{retCode:0,result:{category:'linear',list:[]}}:feed(url)));
+ await assert.rejects(bybitLive(t,feed));
+});
+test('Bybit minute and mark pages require complete ascending UTC coverage, no invented order flow',()=>{
+ const bar=bybitBars([row],t,t+MIN,false)[0]!;
+ assert.equal(bar[0],t);
+ assert.equal(bar[5],12);
+ assert.equal(bar[7],undefined);
+ assert.equal(bybitBars([row.slice(0,5)],t,t+MIN,true)[0]![3],49990);
+ for(const x of [[],[row,row],[[String(t+MIN),...row.slice(1)]],[[String(t),'10','5','6','7','12']]])assert.throws(()=>bybitBars(x,t,t+MIN,false));
+});
+test('Bybit funding uses the settlement mark open and rejects missing or duplicated settlements',()=>{
+ const opens=new Map([[t,50001]]);
+ assert.deepEqual(bybitFees(raw,t,t+MIN,opens),[{time:t,cost:50001*.0001}]);
+ for(const x of [[],[...raw,...raw],[{...raw[0],symbol:'BTCUSD'}],[{...raw[0],fundingRate:' '}]])assert.throws(()=>bybitFees(x,t,t+MIN,opens));
+ assert.throws(()=>bybitFees(raw,t,t+MIN,new Map()));
+ assert.deepEqual(bybitFees([],t+MIN,t+2*MIN,new Map()),[]);
+});
+test('Bybit ticker rejects a stale or unrelated contract',()=>{
+ const quote={symbol:'BTCUSDT',markPrice:'50001',lastPrice:'50002',fundingRate:'0.0001',bid1Price:'50000.1',ask1Price:'50000.2'};
+ const response={retCode:0,time:t,result:{category:'linear',list:[quote]}};
+ assert.equal(bybitQuote(response,t).mark,50001);
+ assert.throws(()=>bybitQuote(response,t+31000));
+ assert.throws(()=>bybitQuote({...response,retCode:10006},t));
+ assert.throws(()=>bybitQuote({...response,result:{category:'linear',list:[{...quote,symbol:'BTCUSD'}]}},t));
+});

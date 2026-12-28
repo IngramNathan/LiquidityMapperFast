@@ -3,7 +3,7 @@
 A free, open-source live liquidity heatmap, order book and footprint for crypto: the books of up to eleven spot and perpetual markets
 on seven exchanges (the default set) on one map, for about 150 coins, Bitcoin first. It runs in your browser, with no sign-up.
 
-**[Open it: liquiditymapper.com](https://liquiditymapper.com/)**
+[BTC paper simulator](https://svideos.cc/btc/) · [Build and run this fork](docs/reference.md#btc-strategy-assistant) · [Upstream heatmap](https://liquiditymapper.com/)
 
 ![BTC on LiquidityMapperFast: the order books as a heatmap behind the candles, Hyperliquid's liquidation levels and the book's profile on the right](docs/images/hero.jpg)
 

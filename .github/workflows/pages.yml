@@ -33,6 +33,7 @@ jobs:
       - run: npm run build:site
         env:
           HLM_SOURCEMAP: 'off'
+      - run: npm run build:strategy && npm run test:btc
       # The coin list (src/shared/coins.ts): a market whose list cannot be read from here (some exchanges refuse US addresses, where the
       # runners are) keeps its listings from the list the site has now; the copy in the repository stands in if that cannot be read.
       # A failure here never stops the deploy: the copy built into dist stays.
@@ -49,6 +50,7 @@ jobs:
   # token cannot read the account memberships wrangler would otherwise ask for. The first run creates the project with master as its
   # production branch, so every deploy from here lands in production.
   cloudflare:
+    if: github.repository == 'Karlheinzniebuhr/LiquidityMapperFast'
     needs: build
     runs-on: ubuntu-latest
     env:
